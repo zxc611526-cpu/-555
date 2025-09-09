@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>病人安全小問答</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chosen Palette: Calm Harmony -->
+    <!-- Application Structure Plan: The application is designed as a simple, two-path quiz game to make public health information engaging. Instead of a static report, users actively learn by answering questions. The structure is: 1) A main menu to choose a topic (Maternal or Child Health), 2) A game screen displaying questions sequentially, and 3) A final score screen with a summary. This flow is chosen for its simplicity and effectiveness in converting passive information from the posters into an interactive learning experience, enhancing knowledge retention. -->
+    <!-- Visualization & Content Choices: Information from the posters (subsidy amounts, target recipients, services) is transformed into multiple-choice questions. Goal: Inform and test knowledge. Presentation: A clean, card-based UI. Interaction: Users click buttons to select answers and advance. Feedback is immediate (correct/incorrect modals). Justification: A quiz format is more engaging than text blocks for this type of content. It directly tests comprehension of the provided benefits. Method: Vanilla JS for game logic, Tailwind CSS for styling. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            background-color: #fef3c7;
+        }
+        .card {
+            background-color: white;
+            border-radius: 1.5rem;
+            box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+            transition: all 0.3s ease-in-out;
+        }
+        .btn {
+            border-radius: 0.75rem;
+            font-weight: 600;
+            padding: 0.75rem 1.5rem;
+            transition: all 0.2s ease-in-out;
+            cursor: pointer;
+        }
+        .btn-primary {
+            background-color: #0d9488;
+            color: white;
+        }
+        .btn-primary:hover {
+            background-color: #0f766e;
+        }
+        .btn-secondary {
+            background-color: #f1f5f9;
+            color: #1e293b;
+        }
+        .btn-secondary:hover {
+            background-color: #e2e8f0;
+        }
+        .option-btn {
+            border: 2px solid #e2e8f0;
+            text-align: left;
+            justify-content: flex-start;
+        }
+        .option-btn:hover {
+            background-color: #f8fafc;
+            border-color: #0d9488;
+        }
+        .option-btn.correct {
+            background-color: #d1fae5;
+            border-color: #10b981;
+        }
+        .option-btn.incorrect {
+            background-color: #fee2e2;
+            border-color: #ef4444;
+        }
+        #feedback-modal {
+            transition: opacity 0.3s ease-in-out;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+
+    <div id="app-container" class="w-full max-w-2xl mx-auto">
+
+        <!-- Main Menu -->
+        <div id="main-menu" class="card p-8 md:p-12 text-center">
+            <h1 class="text-3xl md:text-4xl font-bold text-slate-800 mb-2">病人安全小問答</h1>
+            <p class="text-slate-500 mb-8">透過問答遊戲，了解如何守護自己與家人的健康安全！</p>
+            <div class="space-y-4">
+                <button id="start-maternal" class="btn btn-primary w-full text-lg">🤰 孕產安全挑戰</button>
+                <button id="start-child" class="btn btn-primary w-full text-lg">👶 兒童安康挑戰</button>
+            </div>
+        </div>
+
+        <!-- Game Screen -->
+        <div id="game-screen" class="card p-8 md:p-12 hidden">
+            <div class="flex justify-between items-center mb-6">
+                <h2 id="game-title" class="text-2xl font-bold text-teal-700"></h2>
+                <div id="score-display" class="text-lg font-semibold text-slate-600">分數: 0</div>
+            </div>
+            <div id="progress-bar-container" class="w-full bg-slate-200 rounded-full h-2.5 mb-6">
+                <div id="progress-bar" class="bg-teal-500 h-2.5 rounded-full" style="width: 0%"></div>
+            </div>
+            <div id="question-container">
+                <p id="question-text" class="text-xl md:text-2xl font-semibold text-slate-800 mb-6 min-h-[6rem]"></p>
+                <div id="options-container" class="space-y-4"></div>
+            </div>
+        </div>
+
+        <!-- End Screen -->
+        <div id="end-screen" class="card p-8 md:p-12 text-center hidden">
+            <h2 class="text-3xl font-bold text-slate-800 mb-4">挑戰完成！</h2>
+            <p class="text-2xl text-slate-600 mb-2">您的最終分數</p>
+            <p id="final-score" class="text-6xl font-bold text-teal-600 mb-8">0</p>
+             <div id="summary-container" class="text-left bg-slate-50 p-6 rounded-lg mb-8">
+                <h3 class="font-bold text-lg text-slate-700 mb-2">重點回顧：</h3>
+                <p id="summary-text" class="text-slate-600"></p>
+            </div>
+            <button id="restart-btn" class="btn btn-primary w-full md:w-auto">返回主選單</button>
+        </div>
+    </div>
+
+    <!-- Feedback Modal -->
+    <div id="feedback-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 opacity-0 pointer-events-none">
+        <div id="feedback-content" class="card p-8 text-center max-w-sm w-full">
+            <h3 id="feedback-title" class="text-3xl font-bold mb-4"></h3>
+            <p id="feedback-text" class="text-slate-600 mb-6"></p>
+            <button id="next-question-btn" class="btn btn-primary w-full">下一題</button>
+        </div>
+    </div>
+
+    <script>
+        const gameData = {
+            maternal: {
+                title: '孕產安全挑戰',
+                summary: '懷孕期間，若出現高危險妊娠警訊，請務必尋求醫療協助，以確保孕產婦及胎兒安全。',
+                questions: [
+                    {
+                        question: "高危險妊娠是指孕婦在懷孕期間，因為個人或環境因素，可能導致母體或胎兒出現併發症，進而影響健康甚至危及生命的情況。此敘述是否正確？",
+                        options: ["正確", "錯誤"],
+                        correct: 0,
+                        explanation: "高危險妊娠的定義正是指孕期中可能對母體及胎兒造成影響的各種風險情況。"
+                    },
+                    {
+                        question: "下列哪一項『不』屬於高危險妊娠的常見族群？",
+                        options: ["年齡超過35歲的孕婦", "懷有多胞胎的孕婦", "曾有早產病史", "第一次懷孕的孕婦"],
+                        correct: 3,
+                        explanation: "第一次懷孕本身並非高危險族群的定義，但高齡、多胞胎及不良懷孕史都是潛在風險因子。"
+                    },
+                    {
+                        question: "高危險妊娠常見疾病「子癇前症」的主要症狀為何？",
+                        options: ["血壓升高合併蛋白尿或器官功能異常", "食慾不振與體重減輕", "無痛性陰道出血", "持續性頭痛與視力模糊"],
+                        correct: 0,
+                        explanation: "子癇前症的主要症狀是血壓升高合併蛋白尿，嚴重時可能影響器官功能。"
+                    },
+                    {
+                        question: "高危險妊娠常見疾病「妊娠糖尿病」若血糖控制不佳，最可能造成哪種後果？",
+                        options: ["孕婦視力模糊", "胎兒體重過輕", "胎兒過大或新生兒低血糖", "胎動頻繁"],
+                        correct: 2,
+                        explanation: "若妊娠糖尿病控制不佳，可能導致胎兒生長過大，出生後也有低血糖的風險。"
+                    },
+                    {
+                        question: "高危險孕婦若出現「胎動減少」或「無胎動」，應如何處理？",
+                        options: ["多吃東西補充營養", "多休息觀察一兩天", "立即就醫尋求協助", "自行服用成藥"],
+                        correct: 2,
+                        explanation: "胎動減少或無胎動可能是胎兒窘迫的徵兆，必須立即就醫，尋求專業協助。"
+                    }
+                ]
+            },
+            child: {
+                title: '兒童安康挑戰',
+                summary: '兒童就醫時，主動參與是確保用藥和治療安全的關鍵，讓我們一起學習如何守護孩子健康。',
+                questions: [
+                    {
+                        question: "當兒童就醫時，家長應該最先與醫護人員確認哪項資訊？",
+                        options: ["孩子的出生日期", "孩子的姓名與出生日期", "孩子的血型"],
+                        correct: 1,
+                        explanation: "確認孩子的正確身分（姓名與出生日期）是就醫安全的第一步。"
+                    },
+                    {
+                        question: "為了用藥安全，當您拿到兒童的藥物時，應該向藥師確認什麼？",
+                        options: ["藥物的顏色", "藥物的名稱、用途、用法與劑量", "藥物生產地"],
+                        correct: 1,
+                        explanation: "正確確認藥物的『名稱、用途、用法、劑量』等五大核心，確保孩子用藥無虞。"
+                    },
+                    {
+                        question: "若兒童有過敏病史，應在何時主動告知醫護人員？",
+                        options: ["看診前與護理師確認", "醫師問診時主動告知", "以上皆是"],
+                        correct: 2,
+                        explanation: "在就醫過程中的每個環節，都應該主動告知孩子的過敏病史，以避免用藥風險。"
+                    },
+                    {
+                        question: "家長若對孩子的診斷或治療有疑問，最恰當的作法是什麼？",
+                        options: ["自己上網搜尋資訊", "向親朋好友打聽", "直接向醫護人員提問"],
+                        correct: 2,
+                        explanation: "若有疑問，應勇敢向醫護人員提問並確認，確保自身與孩子的權益。"
+                    },
+                    {
+                        question: "下列哪一個是『兒童病人安全』的正確觀念？",
+                        options: ["讓孩子自行保管藥物", "服用上次看病沒吃完的藥", "與醫護人員共同參與決策"],
+                        correct: 2,
+                        explanation: "與醫護人員合作，共同參與孩子的治療計畫，是守護病人安全的關鍵。"
+                    }
+                ]
+            }
+        };
+
+        let currentChallenge;
+        let currentQuestionIndex;
+        let score;
+
+        const mainMenu = document.getElementById('main-menu');
+        const gameScreen = document.getElementById('game-screen');
+        const endScreen = document.getElementById('end-screen');
+        const startMaternalBtn = document.getElementById('start-maternal');
+        const startChildBtn = document.getElementById('start-child');
+        const restartBtn = document.getElementById('restart-btn');
+        const gameTitle = document.getElementById('game-title');
+        const scoreDisplay = document.getElementById('score-display');
+        const questionText = document.getElementById('question-text');
+        const optionsContainer = document.getElementById('options-container');
+        const progressBar = document.getElementById('progress-bar');
+        const finalScore = document.getElementById('final-score');
+        const summaryText = document.getElementById('summary-text');
+        const feedbackModal = document.getElementById('feedback-modal');
+        const feedbackContent = document.getElementById('feedback-content');
+        const feedbackTitle = document.getElementById('feedback-title');
+        const feedbackText = document.getElementById('feedback-text');
+        const nextQuestionBtn = document.getElementById('next-question-btn');
+
+        startMaternalBtn.addEventListener('click', () => startGame('maternal'));
+        startChildBtn.addEventListener('click', () => startGame('child'));
+        restartBtn.addEventListener('click', showMainMenu);
+        nextQuestionBtn.addEventListener('click', nextQuestion);
+
+        function startGame(challengeType) {
+            currentChallenge = gameData[challengeType];
+            currentQuestionIndex = 0;
+            score = 0;
+
+            mainMenu.classList.add('hidden');
+            endScreen.classList.add('hidden');
+            gameScreen.classList.remove('hidden');
+
+            gameTitle.textContent = currentChallenge.title;
+            scoreDisplay.textContent = `分數: 0`;
+
+            displayQuestion();
+        }
+
+        function displayQuestion() {
+            if (currentQuestionIndex >= currentChallenge.questions.length) {
+                showEndScreen();
+                return;
+            }
+            
+            const questionData = currentChallenge.questions[currentQuestionIndex];
+            
+            const progressPercentage = ((currentQuestionIndex) / currentChallenge.questions.length) * 100;
+            progressBar.style.width = `${progressPercentage}%`;
+
+            questionText.textContent = questionData.question;
+            optionsContainer.innerHTML = '';
+
+            questionData.options.forEach((option, index) => {
+                const button = document.createElement('button');
+                button.textContent = option;
+                button.classList.add('btn', 'option-btn', 'w-full', 'text-lg', 'p-4');
+                button.addEventListener('click', () => selectAnswer(index, button));
+                optionsContainer.appendChild(button);
+            });
+        }
+
+        function selectAnswer(selectedIndex, button) {
+            const questionData = currentChallenge.questions[currentQuestionIndex];
+            const isCorrect = selectedIndex === questionData.correct;
+            
+            Array.from(optionsContainer.children).forEach(btn => btn.disabled = true);
+
+            if (isCorrect) {
+                score += 20; // 5題每題20分
+                scoreDisplay.textContent = `分數: ${score}`;
+                button.classList.add('correct');
+                showFeedback(true, questionData.explanation);
+            } else {
+                button.classList.add('incorrect');
+                optionsContainer.children[questionData.correct].classList.add('correct');
+                 showFeedback(false, questionData.explanation);
+            }
+        }
+
+        function showFeedback(isCorrect, explanation) {
+            feedbackTitle.textContent = isCorrect ? '答對了！🎉' : '差一點！💡';
+            feedbackTitle.className = isCorrect ? 'text-3xl font-bold mb-4 text-green-600' : 'text-3xl font-bold mb-4 text-amber-600';
+            feedbackText.textContent = explanation;
+
+            if (currentQuestionIndex === currentChallenge.questions.length - 1) {
+                nextQuestionBtn.textContent = '查看結果';
+            } else {
+                nextQuestionBtn.textContent = '下一題';
+            }
+
+            feedbackModal.classList.remove('opacity-0', 'pointer-events-none');
+        }
+
+        function nextQuestion() {
+            feedbackModal.classList.add('opacity-0', 'pointer-events-none');
+            currentQuestionIndex++;
+            if (currentQuestionIndex < currentChallenge.questions.length) {
+                displayQuestion();
+            } else {
+                showEndScreen();
+            }
+        }
+
+        function showEndScreen() {
+            const progressPercentage = 100;
+            progressBar.style.width = `${progressPercentage}%`;
+
+            gameScreen.classList.add('hidden');
+            endScreen.classList.remove('hidden');
+            finalScore.textContent = score;
+            summaryText.textContent = currentChallenge.summary;
+        }
+
+        function showMainMenu() {
+            endScreen.classList.add('hidden');
+            mainMenu.classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
